@@ -1,0 +1,6 @@
+# Keep Python LF in the blob so Linux / Docker builds match Windows checkouts.
+*.py text eol=lf
+*.pyi text eol=lf
+
+# Shell on Linux hosts
+*.sh text eol=lf

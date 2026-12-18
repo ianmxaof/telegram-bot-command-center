@@ -1,0 +1,153 @@
+# TBCC — full stack. Quick start:
+#   cp .env.example .env            # set POSTGRES_PASSWORD (+ API_ID / API_HASH for Telegram)
+#   docker compose up -d --build
+#   docker compose run --rm api python scripts/login_telegram.py   # one-time Telegram login
+#   open http://localhost:8080
+#
+# Postgres and Redis are not published on the host. The API and dashboard bind to 127.0.0.1;
+# put a reverse proxy (Caddy, nginx, Cloudflare Tunnel, ...) in front to expose them.
+
+x-backend: &backend
+  build: ./backend
+  image: tbcc-backend:local
+  env_file:
+    - path: .env
+      required: false
+  environment: &backend-env
+    DATABASE_URL: postgresql://tbcc:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tbcc
+    REDIS_URL: redis://redis:6379/0
+    # Runtime state in the shared /data volume
+    TELEGRAM_SESSION_PATH: /data/sessions/admin
+    TBCC_POSTER_TELEGRAM_SESSION: /data/sessions/admin_poster
+    TBCC_IMPORT_TELEGRAM_SESSION: /data/sessions/admin_import
+    TBCC_ALBUM_COMPOSER_TELEGRAM_SESSION: /data/sessions/admin_album
+    TBCC_ADMIN_BOT_TELEGRAM_SESSION: /data/sessions/admin_bot
+    TBCC_SCRAPER_TELEGRAM_SESSION: /data/sessions/scraper
+    TBCC_MEDIA_FILES_DIR: /data/media
+    TBCC_MEDIA_CACHE_DIR: /data/media-cache
+    TBCC_PROMO_DIR: /data/promo
+  volumes:
+    - tbcc-data:/data
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tbcc
+      POSTGRES_USER: tbcc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tbcc -d tbcc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:${TBCC_API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+
+  # Scheduler tick + scrape scheduler + scheduled-post sends + pool posts (poster session)
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "celery,post_scheduler,post", "--concurrency", "1", "-n", "post@%h", "--loglevel", "info"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Telegram imports + thumbnail warm (admin / import session)
+  worker_telegram:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "telegram", "--concurrency", "1", "-n", "telegram@%h", "--loglevel", "info"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Channel scrapes (scraper session); kept separate so a long scrape never delays posting
+  worker_scrape:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "scrape", "--concurrency", "1", "-n", "scrape@%h", "--loglevel", "info"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "info", "--schedule", "/data/celerybeat-schedule"]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: tbcc-dashboard:local
+    environment:
+      TBCC_API_UPSTREAM_HOST: api
+      TBCC_API_UPSTREAM_PORT: "8000"
+      TBCC_INTERNAL_API_KEY: ${TBCC_INTERNAL_API_KEY:-}
+    ports:
+      - "127.0.0.1:${TBCC_DASHBOARD_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional: docker compose --profile bot up -d example_bot
+  example_bot:
+    <<: *backend
+    command: ["python", "-m", "bots.example_bot"]
+    environment:
+      <<: *backend-env
+      TBCC_API_URL: http://api:8000
+      TBCC_EXAMPLE_BOT_SESSION: /data/sessions/example_bot
+    depends_on:
+      api:
+        condition: service_healthy
+    profiles: ["bot"]
+
+volumes:
+  pgdata:
+  redisdata:
+  tbcc-data:

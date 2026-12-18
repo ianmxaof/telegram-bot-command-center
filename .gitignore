@@ -1,0 +1,31 @@
+# secrets and Telegram sessions: never commit
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal
+
+# local data
+*.db
+*.db-shm
+*.db-wal
+uploads/
+media-cache/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# node
+node_modules/
+dashboard/dist/
+*.tsbuildinfo
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

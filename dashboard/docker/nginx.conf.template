@@ -1,0 +1,38 @@
+# Rendered by the nginx image's envsubst at start:
+#   TBCC_API_UPSTREAM_HOST / TBCC_API_UPSTREAM_PORT  -> the api service (default api:8000)
+#   TBCC_INTERNAL_API_KEY                           -> added server-side; never sent to the browser
+#
+# The upstream is held in variables so nginx re-resolves the api container after it is recreated
+# (a literal proxy_pass host is resolved once at start and goes stale).
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Docker embedded DNS
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        set $tbcc_api_host "${TBCC_API_UPSTREAM_HOST}";
+        set $tbcc_api_port "${TBCC_API_UPSTREAM_PORT}";
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://$tbcc_api_host:$tbcc_api_port;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-TBCC-Internal-Key "${TBCC_INTERNAL_API_KEY}";
+        # FastAPI trailing-slash redirects: keep them relative and under /api/.
+        proxy_redirect ~^https?://[^/]+/(.*)$ /api/$1;
+        proxy_redirect / /api/;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        client_max_body_size 512m;
+    }
+}

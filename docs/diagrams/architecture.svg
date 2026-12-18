@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>TBCC architecture</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .box{fill:#1e293b;stroke:#334155;stroke-width:1.5}
+      .hot{fill:#0f2a3a;stroke:#22d3ee;stroke-width:1.5}
+      .store{fill:#1f2937;stroke:#a78bfa;stroke-width:1.5}
+      .tg{fill:#0c2a44;stroke:#38bdf8;stroke-width:1.5}
+      .h{fill:#e2e8f0;font-size:15px;font-weight:600}
+      .s{fill:#94a3b8;font-size:12px}
+      .lane{fill:#64748b;font-size:11px;letter-spacing:.08em}
+      .edge{stroke:#64748b;stroke-width:1.6;fill:none;marker-end:url(#arrow)}
+      .elabel{fill:#94a3b8;font-size:11px}
+    </style>
+  </defs>
+  <rect width="960" height="540" fill="#0f172a"/>
+  <text x="32" y="40" fill="#f1f5f9" font-size="20" font-weight="700">TBCC: how the pieces fit</text>
+  <text x="32" y="62" class="s">One docker compose stack. Every arrow is HTTP, a Redis queue, or MTProto (Telethon).</text>
+
+  <text x="32" y="104" class="lane">OPERATOR</text>
+  <rect x="32" y="114" width="200" height="74" rx="10" class="hot"/>
+  <text x="48" y="142" class="h">Dashboard</text>
+  <text x="48" y="162" class="s">React + Vite, served by nginx</text>
+  <text x="48" y="178" class="s">/api proxied, key added server-side</text>
+
+  <text x="32" y="236" class="lane">OPTIONAL</text>
+  <rect x="32" y="246" width="200" height="60" rx="10" class="box"/>
+  <text x="48" y="272" class="h">Your bots</text>
+  <text x="48" y="292" class="s">bots/example_bot.py (HTTP client)</text>
+
+  <text x="300" y="104" class="lane">CORE</text>
+  <rect x="300" y="114" width="230" height="110" rx="10" class="hot"/>
+  <text x="316" y="142" class="h">API (FastAPI)</text>
+  <text x="316" y="162" class="s">channels, sources, media, tags,</text>
+  <text x="316" y="178" class="s">pools, imports, scheduled posts</text>
+  <text x="316" y="198" class="s">alembic migrations on start</text>
+  <text x="316" y="214" class="s">X-TBCC-Internal-Key gate</text>
+
+  <rect x="300" y="262" width="108" height="64" rx="10" class="store"/>
+  <text x="316" y="290" class="h">Postgres</text>
+  <text x="316" y="310" class="s">state</text>
+  <rect x="422" y="262" width="108" height="64" rx="10" class="store"/>
+  <text x="438" y="290" class="h">Redis</text>
+  <text x="438" y="310" class="s">queues, locks</text>
+
+  <text x="300" y="372" class="lane">WORKERS (CELERY)</text>
+  <rect x="300" y="382" width="230" height="130" rx="10" class="box"/>
+  <text x="316" y="408" class="h">beat</text>
+  <text x="380" y="408" class="s">tick every 2 min</text>
+  <text x="316" y="434" class="h">worker</text>
+  <text x="380" y="434" class="s">post_scheduler, post</text>
+  <text x="316" y="460" class="h">worker_telegram</text>
+  <text x="438" y="460" class="s">imports</text>
+  <text x="316" y="486" class="h">worker_scrape</text>
+  <text x="438" y="486" class="s">scrapes</text>
+  <text x="316" y="504" class="s">one task at a time per worker</text>
+
+  <text x="600" y="104" class="lane">TELEGRAM</text>
+  <rect x="600" y="114" width="328" height="110" rx="10" class="tg"/>
+  <text x="616" y="142" class="h">Your channels and forum topics</text>
+  <text x="616" y="162" class="s">albums, captions, inline buttons, pins</text>
+  <text x="616" y="182" class="s">posted by the poster session</text>
+
+  <rect x="600" y="262" width="328" height="88" rx="10" class="tg"/>
+  <text x="616" y="290" class="h">Sources</text>
+  <text x="616" y="310" class="s">channels you scrape, Saved Messages,</text>
+  <text x="616" y="328" class="s">storage chat, URL / HLS / file uploads</text>
+
+  <rect x="600" y="382" width="328" height="130" rx="10" class="store"/>
+  <text x="616" y="408" class="h">/data volume</text>
+  <text x="616" y="430" class="s">sessions/  Telethon login files (secret)</text>
+  <text x="616" y="450" class="s">media/  media-cache/  thumbnails</text>
+  <text x="616" y="470" class="s">promo/  uploaded album images</text>
+  <text x="616" y="494" class="s">never committed, never baked into images</text>
+
+  <path class="edge" d="M232,151 L298,151"/>
+  <text x="240" y="143" class="elabel">/api</text>
+  <path class="edge" d="M232,276 C270,276 270,200 298,200"/>
+  <path class="edge" d="M354,224 L354,260"/>
+  <path class="edge" d="M476,224 L476,260"/>
+  <path class="edge" d="M476,326 L476,380"/>
+  <text x="484" y="356" class="elabel">tasks</text>
+  <path class="edge" d="M530,420 C580,420 560,180 598,180"/>
+  <text x="548" y="244" class="elabel">send</text>
+  <path class="edge" d="M598,306 C570,306 570,470 532,470"/>
+  <text x="540" y="398" class="elabel">pull</text>
+  <path class="edge" d="M530,450 L598,450"/>
+</svg>

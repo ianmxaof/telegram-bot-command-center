@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.session
+**/*.session-journal
+**/*.db
+**/*.db-*
+**/__pycache__
+.git
+backend
+uploads
+docs
